@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Friend Love Board 💖</title>
+
+<style>
+body{
+  font-family:'Segoe UI',Tahoma,sans-serif;
+  background:linear-gradient(135deg,#ffd6e8,#e0f7ff);
+  min-height:100vh;
+  margin:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.card{
+  background:#ffffffcc;
+  backdrop-filter:blur(8px);
+  border-radius:20px;
+  padding:25px;
+  width:95%;
+  max-width:480px;
+  box-shadow:0 10px 25px rgba(0,0,0,.15);
+}
+h1,h2{text-align:center;color:#ff4d88;}
+input,textarea,select{
+  width:100%;
+  padding:10px;
+  margin:6px 0;
+  border-radius:10px;
+  border:1px solid #ddd;
+}
+button{
+  background:#ff4d88;
+  color:white;
+  border:none;
+  padding:10px 18px;
+  border-radius:999px;
+  cursor:pointer;
+}
+button:hover{background:#ff2f75;}
+.link{
+  color:#ff4d88;
+  cursor:pointer;
+  text-align:center;
+  margin-top:10px;
+}
+.msg{
+  background:white;
+  border-radius:12px;
+  padding:10px;
+  margin:8px 0;
+}
+
+/* Popup */
+.popup{
+  position:fixed;
+  top:20px;
+  right:20px;
+  background:#ff4d88;
+  color:white;
+  padding:14px 20px;
+  border-radius:14px;
+  box-shadow:0 10px 20px rgba(0,0,0,.25);
+  animation:slideIn .4s ease, fadeOut .4s ease 3s forwards;
+  z-index:9999;
+}
+@keyframes slideIn{
+  from{transform:translateX(120%);}
+  to{transform:translateX(0);}
+}
+@keyframes fadeOut{
+  to{opacity:0;}
+}
+</style>
+</head>
+
+<body>
+<div class="card" id="app"></div>
+
+<script>
+// ===== Database =====
+const db = {
+  users: JSON.parse(localStorage.getItem('users')||'[]'),
+  letters: JSON.parse(localStorage.getItem('letters')||'[]'),
+  board: JSON.parse(localStorage.getItem('board')||'[]')
+};
+function save(){
+  localStorage.setItem('users',JSON.stringify(db.users));
+  localStorage.setItem('letters',JSON.stringify(db.letters));
+  localStorage.setItem('board',JSON.stringify(db.board));
+}
+
+let currentUser = localStorage.getItem('currentUser');
+let lastCheck = Date.now();
+let notifyInterval = null;
+const app = document.getElementById('app');
+
+// ===== Popup =====
+function showPopup(msg){
+  const p=document.createElement('div');
+  p.className='popup';
+  p.innerHTML=msg;
+  document.body.appendChild(p);
+  setTimeout(()=>p.remove(),4000);
+}
+function startNotificationWatcher(){
+  if(notifyInterval) return;
+  notifyInterval=setInterval(()=>{
+    const newMsgs=db.letters.filter(l=>
+      l.to===currentUser && !l.read && l.time>lastCheck
+    );
+    if(newMsgs.length){
+      showPopup(`💌 มีจดหมายใหม่ ${newMsgs.length} ฉบับ`);
+      lastCheck=Date.now();
+    }
+  },2000);
+}
+
+// ===== Views =====
+function loginView(){
+  app.innerHTML=`
+    <h1>เข้าสู่ระบบ 💕</h1>
+    <input id="luser" placeholder="ชื่อผู้ใช้">
+    <input id="lpass" type="password" placeholder="รหัสผ่าน">
+    <button onclick="login()">เข้าสู่ระบบ</button>
+    <div class="link" onclick="registerView()">สมัครสมาชิก</div>
+  `;
+}
+function registerView(){
+  app.innerHTML=`
+    <h1>สมัครสมาชิก ✨</h1>
+    <input id="ruser" placeholder="ชื่อผู้ใช้">
+    <input id="rpass" type="password" placeholder="รหัสผ่าน">
+    <button onclick="register()">สมัคร</button>
+    <div class="link" onclick="loginView()">กลับ</div>
+  `;
+}
+function mainView(){
+  startNotificationWatcher();
+  const unread=db.letters.filter(l=>l.to===currentUser&&!l.read).length;
+  app.innerHTML=`
+    <h2>สวัสดี ${currentUser} 💖</h2>
+    <button onclick="writeLetterView()">✉️ ส่งจดหมาย</button>
+    <button onclick="inboxView()">📥 กล่องจดหมาย ${unread?`(${unread})`:''}</button>
+    <button onclick="boardView()">📢 บอร์ดกลาง</button>
+    <button onclick="logout()">ออกจากระบบ</button>
+  `;
+}
+function writeLetterView(){
+  const opts=db.users.filter(u=>u.user!==currentUser)
+    .map(u=>`<option>${u.user}</option>`).join('');
+  app.innerHTML=`
+    <h2>จดหมายถึงเพื่อน 💌</h2>
+    <select id="to"><option disabled selected>เลือกเพื่อน</option>${opts}</select>
+    <textarea id="text" rows="3"></textarea>
+    <button onclick="sendLetter()">ส่ง</button>
+    <div class="link" onclick="mainView()">⬅ กลับ</div>
+  `;
+}
+function inboxView(){
+  const msgs=db.letters.filter(l=>l.to===currentUser)
+    .map(l=>{l.read=true;return `<div class="msg"><b>${l.from}</b><br>${l.text}</div>`;})
+    .join('')||'ยังไม่มีจดหมาย';
+  save();
+  app.innerHTML=`<h2>กล่องจดหมาย 📥</h2>${msgs}<div class="link" onclick="mainView()">⬅ กลับ</div>`;
+}
+function boardView(){
+  const posts=db.board.map(b=>`<div class="msg"><b>${b.from}</b><br>${b.text}</div>`).join('');
+  app.innerHTML=`
+    <h2>บอร์ดกลาง 💬</h2>
+    <textarea id="btext"></textarea>
+    <button onclick="postBoard()">โพสต์</button>
+    ${posts}
+    <div class="link" onclick="mainView()">⬅ กลับ</div>
+  `;
+}
+
+// ===== Actions =====
+function login(){
+  const ok=db.users.find(u=>u.user===luser.value&&u.pass===lpass.value);
+  if(!ok) return alert('ข้อมูลไม่ถูกต้อง');
+  currentUser=luser.value;
+  localStorage.setItem('currentUser',currentUser);
+  mainView();
+}
+function register(){
+  if(db.users.find(u=>u.user===ruser.value)) return alert('มีผู้ใช้นี้แล้ว');
+  db.users.push({user:ruser.value,pass:rpass.value});
+  save(); alert('สมัครสำเร็จ'); loginView();
+}
+function sendLetter(){
+  db.letters.push({from:currentUser,to:to.value,text:text.value,read:false,time:Date.now()});
+  save(); mainView();
+}
+function postBoard(){
+  db.board.unshift({from:currentUser,text:btext.value});
+  save(); boardView();
+}
+function logout(){
+  clearInterval(notifyInterval);
+  localStorage.removeItem('currentUser');
+  currentUser=null;
+  loginView();
+}
+
+// Start
+currentUser?mainView():loginView();
+</script>
+</body>
+</html>
